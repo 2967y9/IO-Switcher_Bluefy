@@ -129,6 +129,11 @@
   </section>
 
   <div id="status" class="info">대기 중...</div>
+
+  <details class="muted" style="margin-top:14px" open>
+    <summary>진단 정보 (문제가 있을 때 이 내용을 복사해서 보내 주세요)</summary>
+    <pre id="diag" style="white-space:pre-wrap;word-break:break-all;font-size:12px;user-select:text;-webkit-user-select:text"></pre>
+  </details>
 </main>
 
 <script>
@@ -136,12 +141,32 @@
   'use strict';
 
   // 스위처 BLE: 서비스 150B / 스위치 15BA / 손가락 길이 15BB
-  var SERVICE = 0x150b, CH_SWITCH = 0x15ba, CH_FINGER = 0x15bb;
+  var SERVICE = '0000150b-0000-1000-8000-00805f9b34fb';
+  var CH_SWITCH = '000015ba-0000-1000-8000-00805f9b34fb';
+  var CH_FINGER = '000015bb-0000-1000-8000-00805f9b34fb';
   var LEVEL_LABEL = { 0: '짧게', 1: '중간', 2: '길게' };
 
   var $ = function (id) { return document.getElementById(id); };
   var device = null;
   var busy = false;
+
+  var diag = [];
+  function log(s) {
+    diag.push(s);
+    var el = $('diag');
+    if (el) el.textContent = diag.join('\n');
+  }
+  function describe(e) {
+    try {
+      return 'type=' + (typeof e) + ' name=' + (e && e.name) + ' message=' + (e && e.message) +
+        ' json=' + JSON.stringify(e) + ' str=' + String(e);
+    } catch (x) { return String(e); }
+  }
+  window.addEventListener('error', function (ev) { log('window.error: ' + ev.message); });
+  window.addEventListener('unhandledrejection', function (ev) { log('unhandledrejection: ' + describe(ev.reason)); });
+  log('UA: ' + navigator.userAgent);
+  log('secure context: ' + window.isSecureContext);
+  log('navigator.bluetooth: ' + (navigator.bluetooth ? 'yes' : 'no'));
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function hex(n) { return ('0' + n.toString(16).toUpperCase()).slice(-2); }
@@ -189,6 +214,15 @@
     return;
   }
 
+  if (navigator.bluetooth.getAvailability) {
+    navigator.bluetooth.getAvailability().then(
+      function (a) { log('getAvailability: ' + a); },
+      function (e) { log('getAvailability error: ' + describe(e)); }
+    );
+  } else {
+    log('getAvailability: 지원 안 함');
+  }
+
   // ------------------------------------------------------------ 기기 선택
   function pickDevice(all) {
     var options = all
@@ -200,10 +234,11 @@
       $('device').textContent = (d.name || '이름 없음') + ' (' + d.id.slice(0, 12) + '…)';
       setStatus('기기 선택됨: ' + (d.name || '이름 없음'), 'ok');
     }).catch(function (e) {
+      log('requestDevice(' + (all ? 'all' : 'filter') + ') error: ' + describe(e));
       if (e && e.name === 'NotFoundError') {
         setStatus('기기를 선택하지 않았거나 찾지 못했습니다. [모든 기기 보기]로 다시 시도해 보세요.', 'err');
       } else {
-        setStatus('기기 선택 실패: ' + (e && e.name ? e.name + ' - ' : '') + (e && e.message ? e.message : e), 'err');
+        setStatus('기기 선택 실패 (오류 정보는 맨 아래 [진단 정보] 참고)', 'err');
       }
     });
   }
